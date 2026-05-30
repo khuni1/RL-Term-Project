@@ -1,0 +1,8 @@
+{
+  "nodes": 4,
+  "overcommit": 2.0,
+  "arrival": 0.12,
+  "usage_noise": 0.3,
+  "steps": 400000,
+  "reward_scale": 0.01
+}

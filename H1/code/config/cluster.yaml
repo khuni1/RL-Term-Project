@@ -1,0 +1,46 @@
+# H1 클러스터 / 전력 모델 설정
+# 에너지는 model-based 로 산정 (M0-findings: 단일 호스트 wall-power로 검출 불가).
+
+cluster:
+  nodes:
+    - {name: k8s-worker01, vcpu: 2, mem_gib: 4}
+    - {name: k8s-worker02, vcpu: 2, mem_gib: 4}
+  # master(k8s-master)는 control-plane taint(NoSchedule)로 워크로드 제외 → 스케줄 대상 아님
+  schedulable: [k8s-worker01, k8s-worker02]
+
+# --- 호스트 캘리브레이션 (run_m1_calibrate.py, 2026-05-30) ---
+# P_host(k) = 43.64 + 8.32*k  (k=활성 vCPU-burn), R²=0.9937  → 선형 모델 형태 검증
+calibration:
+  intercept_W: 43.64        # host idle (1 물리 머신 고정비용)
+  slope_W_per_vcpu: 8.32    # dynamic, vCPU당
+  r2: 0.9937
+
+# --- 전력 모델 프리셋 (per-node: P(u)=P_idle+(P_max-P_idle)*u) ---
+# 에너지 절감은 P_idle 크기에 비례 → 여러 가정으로 민감도 분석.
+power_model:
+  active: host_grounded     # 기본 사용 프리셋
+
+  presets:
+    # (1) 이 호스트 실측 기반. P_idle=측정 host idle(1물리머신), span=2vCPU*slope.
+    #     idle/peak≈0.72 (idle-heavy, 데스크탑급 노드 특성).
+    host_grounded:
+      p_idle: 43.64
+      p_max: 60.28          # 43.64 + 2*8.32
+      note: "이 테스트베드 CPU(AMD 5600) 실측 grounding"
+
+    # (2) 일반 1U x86 서버 대표값 (idle≈peak의 40%). 외적 타당성/민감도용.
+    generic_server:
+      p_idle: 100.0
+      p_max: 250.0
+      note: "문헌/사양 대표값, 멀티서버 일반화 가정"
+
+    # (3) 저전력/엣지 노드.
+    low_power_node:
+      p_idle: 30.0
+      p_max: 90.0
+      note: "엣지/저전력 시나리오"
+
+# --- 측정/실험 파라미터 ---
+experiment:
+  node_monitor_grace_s: 40  # 이보다 길게 suspend 금지(NotReady 회피)
+  metrics_interval_s: 5     # 노드 활용률 폴링 간격
